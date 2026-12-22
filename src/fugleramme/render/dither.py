@@ -15,6 +15,8 @@ dithering against the blend measures color distance in roughly panel space.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
 from PIL import Image, ImageFilter
 
@@ -61,13 +63,25 @@ PALETTE_6 = [
 ]
 
 
-def _palette_image() -> Image.Image:
+# The six inks as paperlesspaper photographed them on a 13.3" Spectra 6, scaled to
+# `PALETTE_6`'s white: https://docs.paperlesspaper.de/panels/dke-13-3-inch.
+_MEASURED = [
+    (36, 46, 61),
+    (208, 209, 210),
+    (224, 208, 35),
+    (177, 36, 47),
+    (8, 95, 184),
+    (84, 116, 94),
+]
+
+
+def _palette_image(colours: Sequence[tuple[int, ...]] = PALETTE_6) -> Image.Image:
     pal = Image.new("P", (1, 1))
     flat: list[int] = []
-    for colour in PALETTE_6:
+    for colour in colours:
         flat += list(colour)
-    # Pad with black, already index 0, so the palette still reads as 6 unique colors.
-    flat += [0, 0, 0] * (256 - len(PALETTE_6))
+    # Pad with index 0's own color, so the palette still reads as 6 unique colors.
+    flat += list(colours[0]) * (256 - len(colours))
     pal.putpalette(flat)
     return pal
 
@@ -136,8 +150,13 @@ def _pop(image: Image.Image) -> Image.Image:
 
 
 def dither(image: Image.Image) -> Image.Image:
-    """Quantize an RGB image to the 6-color panel palette (returns mode "P")."""
-    return _pop(image).quantize(palette=_palette_image(), dither=Image.Dither.FLOYDSTEINBERG)
+    """Quantize an RGB image to the 6-color panel palette (returns mode "P"). The inks are
+    picked against `_MEASURED`; the page carries `PALETTE_6`, which the driver remaps 1:1."""
+    page = _pop(image).quantize(
+        palette=_palette_image(_MEASURED), dither=Image.Dither.FLOYDSTEINBERG
+    )
+    page.putpalette(_palette_image().getpalette() or [])
+    return page
 
 
 def monochrome(image: Image.Image) -> Image.Image:
